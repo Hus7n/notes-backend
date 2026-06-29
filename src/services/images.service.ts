@@ -7,10 +7,10 @@ import path from "path";
 import { v4 as uuidv4 } from "uuid";
 import sharp from "sharp";
 
-export async function listIamges(userId : string , noteId : string) {
+export async function listImages(userId : string , noteId : string) {
     return withUserContext(userId , async (client) =>{
         const result = await client.query(
-            `SELECT  * FROM note_images WHERE note_id = $1 ORDER BY sort_order created_at`,
+            `SELECT  * FROM note_images WHERE note_id = $1 ORDER BY sort_order , created_at`,
             [noteId]
         );
         return result.rows;
@@ -24,7 +24,7 @@ async function requireOwner (client : import ( "pg" ).PoolClient , noteId : stri
     const note = noteResult.rows[0];
     if(!note)
         throw new NotFoundError("Note not found");
-    if(note.owner_id ! === userId){
+    if(note.owner_id !== userId){
         throw new ForbiddenError("only the owner can manage images")
     }
     return note;
@@ -52,7 +52,8 @@ async function uploadBuffer(
         recursive : true
     });
     const filePath = path.join(dir,`${imageId}.webp`);
-    return `uploads/${ownerId}/${noteId}/${imageId}.webp`;
+    await fs.writeFile(filePath, buffer);
+    return `/uploads/${ownerId}/${noteId}/${imageId}.webp`;
 }
 
 async function deleteBlobUrl(blobUrl : string){
@@ -79,7 +80,7 @@ export async function uploadImage( userId: string , noteId : string , file : {bu
 
         const blobUrl = await uploadBuffer(note.owner_id , noteId , imageId , buffer);
         const countResult = await client.query(
-            "SELECT COUNT(*):: AS count FROM note_images WHERE note_id =$1",[noteId]
+            "SELECT COUNT(*)::int AS count FROM note_images WHERE note_id =$1",[noteId]
         );
 
         const result = await client.query(
@@ -91,7 +92,7 @@ export async function uploadImage( userId: string , noteId : string , file : {bu
                 file.originalName,
                 "image/webp",
                 buffer.length,
-                countResult.rows[0].count,
+                Number(countResult.rows[0].count),
             ]
         );
         return result.rows[0];
@@ -100,10 +101,10 @@ export async function uploadImage( userId: string , noteId : string , file : {bu
 
 export async function deleteImage (userId: string , noteId : string , imageId : string) {
     return withUserContext(userId , async (client) =>{
-        await requireOwner(client , userId , noteId);
+        await requireOwner(client ,  noteId , userId);
 
         const result = await client.query(
-            `SELECT blob_url FROM note_images WHERE id - $1 AND note_id = $2`,[imageId ,noteId]
+            `SELECT blob_url FROM note_images WHERE id = $1 AND note_id = $2`,[imageId ,noteId]
         );
 
         const image = result.rows[0];

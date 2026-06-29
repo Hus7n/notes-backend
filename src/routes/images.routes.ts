@@ -27,7 +27,7 @@ router.get("/",async (req , res , next) =>{
                 error : "Note ID is required"
             });
         }
-        const images = await imagesService.listIamges(
+        const images = await imagesService.listImages(
             getUserId(req),
             noteId!
         );
