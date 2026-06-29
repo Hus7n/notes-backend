@@ -35,7 +35,7 @@ export async function listNotes(userId : string , query : string , section : "mi
             where = "n.owner_id = $1";
         }else if(section === "shared"){
             where = `EXISTS (
-            SELECT 1 FROM note_share ns
+            SELECT 1 FROM note_shares ns
             WHERE ns.note_id = n.id AND ns.shared_with_user_id = $1)
             AND n.owner_id != $1`;
         } else if (section === "pinned") {
@@ -51,7 +51,7 @@ export async function listNotes(userId : string , query : string , section : "mi
         if(query.trim()){
             params.push(query.trim());
             const idx = params.length;
-            where += `AND (
+            where += ` AND (
             n.title ILIKE '%' ||$${idx} || '%'
             OR n.content ILIKE '%' || $${idx} || '%'
             OR u.email ILIKE '%' ||$${idx} || '%'
@@ -60,7 +60,7 @@ export async function listNotes(userId : string , query : string , section : "mi
         const result = await client.query(
             `SELECT n.* , u.email AS owner_email , u.display_name AS owner_name,
             CASE WHEN n.owner_id = $1 THEN 'owner' ELSE 'viewer' END AS role FROM notes n
-            JOIN users u ON u.id = n.owner_id WHERE${where}
+            JOIN users u ON u.id = n.owner_id WHERE ${where}
             ORDER BY n.is_pinned DESC , n.updated_at DESC`,params
         );
         return result.rows;
@@ -82,7 +82,7 @@ export async function createNote (userId : string , data : {title ?: string , co
     return withUserContext(userId , async(client) =>{
         const result = await client.query(
             `INSERT INTO notes (owner_id , title , content , color)
-            VALUES ($1 , $2 , $3)
+            VALUES ($1 , $2 , $3 ,$4)
             RETURNING *`,[userId,
                 data.title ?? "",
                 data.content ?? "",
@@ -138,13 +138,13 @@ export async function updateNote(userId : string , noteId : string , data : {
         values.push(noteId);
 
         const result = await client.query(
-            `UPDATE note SET ${fields.join(",")} WHERE id = $${i} RETURNING *`,
+            `UPDATE notes SET ${fields.join(",")} WHERE id = $${i} RETURNING *`,
             values
         );
 
         const updated = {...result.rows[0] , role: "owner" as const};
         try{
-            getIO().to(`note:${noteId}`).emit("note : updated" , updated);
+            getIO().to(`note:${noteId}`).emit("note:updated" , updated);
         }catch{}
         return updated;
     });
@@ -155,13 +155,15 @@ export async function deleteNote(userId : string , noteId : string){
         const existing = await getNoteRow(client , noteId);
         if(!existing)
             throw new ForbiddenError("Only the owner can delete the note");
+        if (existing.owner_id !== userId)
+            throw new ForbiddenError("Only the owner can delete the note");
 
         await client.query(
             "DELETE FROM notes WHERE id = $1" , [noteId]
         );
 
         try{
-            getIO().to(`note : ${noteId}`).emit("note : deleted" , {id : noteId});
+            getIO().to(`note: ${noteId}`).emit("note:deleted" , {id : noteId});
         }catch{}
     });
 }
