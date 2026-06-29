@@ -1,8 +1,9 @@
+import "dotenv/config"
+
 import {createApp} from "./app.js";
 import http from "http";
 import { setupSocket } from "./socket/index.js";
 import { env } from "./config/env.js";
-import "dotenv/config"
 
 
 const app = createApp();

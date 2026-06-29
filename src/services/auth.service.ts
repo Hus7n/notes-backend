@@ -77,9 +77,9 @@ export async function refreshSession(refreshToken :string) {
 
     const tokenHash = hashToken(refreshToken);
     const result = await pool.query(
-        `SELECT rt.id , u.id AS user_id , u.email , u.display_name FROM refresh_token rt
-        JOIN user u on u.id = rt.user_id
-        WHERE rt.token_hash = $1 AND rt.expires_at > now()`,[tokenHash]
+        `SELECT rt.id , u.id AS user_id , u.email , u.display_name FROM refresh_tokens rt
+        JOIN users u ON u.id = rt.user_id
+        WHERE rt.token_hash = $1 AND rt.user_id = $2 AND rt.expires_at > now()`,[tokenHash , payload.userId]
     );
 
     if(result.rows.length === 0){
@@ -105,7 +105,7 @@ export async function refreshSession(refreshToken :string) {
 export async function logout(refreshToken?: string){
     if(!refreshToken) return;
     await pool.query(
-        "DELETE FROM refresh_token WHERE token_hash = $1",[hashToken(refreshToken)]
+        "DELETE FROM refresh_tokens WHERE token_hash = $1",[hashToken(refreshToken)]
     );
 }
 
@@ -118,7 +118,7 @@ export async function getMe(userId : string){
     const user = result.rows[0];
     return{
         id:user.id,
-        email : user.emal,
+        email : user.email,
         displayName : user.display_name,
         createdAt :  user.created_at,
     };
